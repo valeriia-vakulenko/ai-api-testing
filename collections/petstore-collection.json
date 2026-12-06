@@ -1,0 +1,248 @@
+{
+  "info": {
+    "_postman_id": "9a2a2cd4-04a7-48ec-a8f9-5c7d78bf9e7e",
+    "name": "Petstore API Regression",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "_exporter_id": "57412345",
+    "_collection_link": "https://go.postman.co/collection/57412345-9a2a2cd4-04a7-48ec-a8f9-5c7d78bf9e7e?source=collection_link"
+  },
+  "item": [
+    {
+      "name": "Create Pet",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const petId = Date.now();",
+              "",
+              "pm.collectionVariables.set(\"petId\", petId);",
+              "",
+              "console.log(\"Generated petId:\", petId);"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [],
+        "body": {
+          "mode": "raw",
+          "raw": "{\r\n  \"id\": {{petId}},\r\n  \"name\": \"AI QA Test Pet\",\r\n  \"category\": {\r\n    \"id\": 1,\r\n    \"name\": \"Test Category\"\r\n  },\r\n  \"photoUrls\": [\r\n    \"https://example.com/test-pet.jpg\"\r\n  ],\r\n  \"tags\": [\r\n    {\r\n      \"id\": 1,\r\n      \"name\": \"regression\"\r\n    }\r\n  ],\r\n  \"status\": \"available\"\r\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{BaseURL}}/pet",
+          "host": [
+            "{{BaseURL}}"
+          ],
+          "path": [
+            "pet"
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Get Pet",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status code is 200\", function () {",
+              "    pm.response.to.have.status(200);",
+              "});",
+              "",
+              "pm.test(\"Pet ID matches generated ID\", function () {",
+              "    const response = pm.response.json();",
+              "    pm.expect(response.id).to.eql(Number(pm.collectionVariables.get(\"petId\")));",
+              "});",
+              "",
+              "pm.test(\"Pet name is correct\", function () {",
+              "    const response = pm.response.json();",
+              "    pm.expect(response.name).to.eql(\"AI QA Test Pet\");",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{BaseURL}}/pet/{{petId}}",
+          "host": [
+            "{{BaseURL}}"
+          ],
+          "path": [
+            "pet",
+            "{{petId}}"
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Update Pet",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status code is 200\", () => {",
+              "    pm.response.to.have.status(200);",
+              "});",
+              "",
+              "pm.test(\"Pet name was updated\", () => {",
+              "    pm.expect(pm.response.json().name).to.eql(\"AI QA Updated Pet\");",
+              "});",
+              "",
+              "pm.test(\"Pet status was updated\", () => {",
+              "    pm.expect(pm.response.json().status).to.eql(\"sold\");",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "PUT",
+        "header": [],
+        "body": {
+          "mode": "raw",
+          "raw": "{\r\n  \"id\": {{petId}},\r\n  \"name\": \"AI QA Updated Pet\",\r\n  \"category\": {\r\n    \"id\": 1,\r\n    \"name\": \"Test Category\"\r\n  },\r\n  \"photoUrls\": [\r\n    \"https://example.com/updated-pet.jpg\"\r\n  ],\r\n  \"tags\": [\r\n    {\r\n      \"id\": 1,\r\n      \"name\": \"regression\"\r\n    }\r\n  ],\r\n  \"status\": \"sold\"\r\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{BaseURL}}/pet",
+          "host": [
+            "{{BaseURL}}"
+          ],
+          "path": [
+            "pet"
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Get Updated Pet",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status code is 200\", () => {",
+              "    pm.response.to.have.status(200);",
+              "});",
+              "",
+              "pm.test(\"Pet ID matches generated ID\", () => {",
+              "    pm.expect(pm.response.json().id).to.eql(",
+              "        Number(pm.collectionVariables.get(\"petId\"))",
+              "    );",
+              "});",
+              "",
+              "pm.test(\"Pet name was updated\", () => {",
+              "    pm.expect(pm.response.json().name).to.eql(\"AI QA Updated Pet\");",
+              "});",
+              "",
+              "pm.test(\"Pet status was updated\", () => {",
+              "    pm.expect(pm.response.json().status).to.eql(\"sold\");",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{BaseURL}}/pet/{{petId}}",
+          "host": [
+            "{{BaseURL}}"
+          ],
+          "path": [
+            "pet",
+            "{{petId}}"
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Delete pet",
+      "request": {
+        "method": "DELETE",
+        "header": [],
+        "url": {
+          "raw": "{{BaseURL}}/pet/{{petId}}",
+          "host": [
+            "{{BaseURL}}"
+          ],
+          "path": [
+            "pet",
+            "{{petId}}"
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Verify deletion",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Deleted pet returns 404\", () => {",
+              "    pm.response.to.have.status(404);",
+              "});",
+              "",
+              "pm.test(\"Pet not found message is returned\", () => {",
+              "    pm.expect(pm.response.text()).to.include(\"Pet not found\");",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{BaseURL}}/pet/{{petId}}",
+          "host": [
+            "{{BaseURL}}"
+          ],
+          "path": [
+            "pet",
+            "{{petId}}"
+          ]
+        }
+      },
+      "response": []
+    }
+  ],
+  "variable": [
+    {
+      "key": "BaseURL",
+      "value": ""
+    },
+    {
+      "key": "petId",
+      "value": ""
+    }
+  ]
+}
