@@ -22,6 +22,35 @@
               "console.log(\"Generated petId:\", petId);"
             ]
           }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test(\"Status code is 200\", () => {",
+              "    pm.response.to.have.status(200);",
+              "});",
+              "",
+              "pm.test(\"Response is JSON\", () => {",
+              "    pm.response.to.be.json;",
+              "});",
+              "",
+              "pm.test(\"Created pet has generated ID\", () => {",
+              "    pm.expect(pm.response.json().id).to.eql(",
+              "        Number(pm.collectionVariables.get(\"petId\"))",
+              "    );",
+              "});",
+              "",
+              "pm.test(\"Created pet data matches request\", () => {",
+              "    const response = pm.response.json();",
+              "    pm.expect(response.name).to.eql(\"AI QA Test Pet\");",
+              "    pm.expect(response.status).to.eql(\"available\");",
+              "    pm.expect(response.photoUrls).to.be.an(\"array\").that.is.not.empty;",
+              "});"
+            ],
+            "type": "text/javascript",
+            "packages": {}
+          }
         }
       ],
       "request": {
@@ -37,9 +66,9 @@
           }
         },
         "url": {
-          "raw": "{{BaseURL}}/pet",
+          "raw": "{{baseURL}}/pet",
           "host": [
-            "{{BaseURL}}"
+            "{{baseURL}}"
           ],
           "path": [
             "pet"
@@ -68,6 +97,13 @@
               "pm.test(\"Pet name is correct\", function () {",
               "    const response = pm.response.json();",
               "    pm.expect(response.name).to.eql(\"AI QA Test Pet\");",
+              "});",
+              "",
+              "pm.test(\"Pet has required fields from OpenAPI\", () => {",
+              "    const response = pm.response.json();",
+              "    pm.expect(response.name).to.be.a(\"string\");",
+              "    pm.expect(response.photoUrls).to.be.an(\"array\");",
+              "    pm.expect(response.status).to.eql(\"available\");",
               "});"
             ]
           }
@@ -77,9 +113,9 @@
         "method": "GET",
         "header": [],
         "url": {
-          "raw": "{{BaseURL}}/pet/{{petId}}",
+          "raw": "{{baseURL}}/pet/{{petId}}",
           "host": [
-            "{{BaseURL}}"
+            "{{baseURL}}"
           ],
           "path": [
             "pet",
@@ -107,6 +143,12 @@
               "",
               "pm.test(\"Pet status was updated\", () => {",
               "    pm.expect(pm.response.json().status).to.eql(\"sold\");",
+              "});",
+              "",
+              "pm.test(\"Updated pet keeps the same ID\", () => {",
+              "    pm.expect(pm.response.json().id).to.eql(",
+              "        Number(pm.collectionVariables.get(\"petId\"))",
+              "    );",
               "});"
             ]
           }
@@ -125,9 +167,9 @@
           }
         },
         "url": {
-          "raw": "{{BaseURL}}/pet",
+          "raw": "{{baseURL}}/pet",
           "host": [
-            "{{BaseURL}}"
+            "{{baseURL}}"
           ],
           "path": [
             "pet"
@@ -169,9 +211,9 @@
         "method": "GET",
         "header": [],
         "url": {
-          "raw": "{{BaseURL}}/pet/{{petId}}",
+          "raw": "{{baseURL}}/pet/{{petId}}",
           "host": [
-            "{{BaseURL}}"
+            "{{baseURL}}"
           ],
           "path": [
             "pet",
@@ -187,9 +229,9 @@
         "method": "DELETE",
         "header": [],
         "url": {
-          "raw": "{{BaseURL}}/pet/{{petId}}",
+          "raw": "{{baseURL}}/pet/{{petId}}",
           "host": [
-            "{{BaseURL}}"
+            "{{baseURL}}"
           ],
           "path": [
             "pet",
@@ -197,7 +239,29 @@
           ]
         }
       },
-      "response": []
+      "response": [],
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test(\"Status code is 200\", () => {",
+              "    pm.response.to.have.status(200);",
+              "});",
+              "",
+              "pm.test(\"Delete response confirms deleted ID\", () => {",
+              "    const response = pm.response.json();",
+              "    pm.expect(response.code).to.eql(200);",
+              "    pm.expect(response.message).to.eql(",
+              "        String(pm.collectionVariables.get(\"petId\"))",
+              "    );",
+              "});"
+            ],
+            "type": "text/javascript",
+            "packages": {}
+          }
+        }
+      ]
     },
     {
       "name": "Verify deletion",
@@ -222,9 +286,9 @@
         "method": "GET",
         "header": [],
         "url": {
-          "raw": "{{BaseURL}}/pet/{{petId}}",
+          "raw": "{{baseURL}}/pet/{{petId}}",
           "host": [
-            "{{BaseURL}}"
+            "{{baseURL}}"
           ],
           "path": [
             "pet",
@@ -233,11 +297,29 @@
         }
       },
       "response": []
+    },
+    {
+      "name": "Performance Baseline - Get Pet",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseURL}}/pet/8",
+          "host": [
+            "{{baseURL}}"
+          ],
+          "path": [
+            "pet",
+            "8"
+          ]
+        }
+      },
+      "response": []
     }
   ],
   "variable": [
     {
-      "key": "BaseURL",
+      "key": "baseURL",
       "value": ""
     },
     {

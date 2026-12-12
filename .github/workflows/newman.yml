@@ -1,0 +1,43 @@
+name: API regression (Newman)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "collections/petstore-collection.json"
+      - ".github/workflows/newman.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  newman:
+    name: Run Petstore collection
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v6
+        with:
+          node-version: "20"
+
+      - name: Install Newman 6
+        run: npm install --global newman@6
+
+      - name: Run Newman
+        run: |
+          newman run collections/petstore-collection.json \
+            --env-var "baseURL=https://petstore.swagger.io/v2" \
+            --reporters cli,json \
+            --reporter-json-export results/newman-results.json
+
+      - name: Upload JSON report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: newman-results
+          path: results/newman-results.json
+          if-no-files-found: warn
