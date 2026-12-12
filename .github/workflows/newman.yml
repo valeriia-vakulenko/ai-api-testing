@@ -11,10 +11,16 @@ on:
 permissions:
   contents: read
 
+env:
+  HTML_REPORT: reports/newman-report.html
+  JSON_REPORT: results/newman-results.json
+
 jobs:
   newman:
     name: Run Petstore collection
     runs-on: ubuntu-latest
+    outputs:
+      report_created: ${{ steps.report.outputs.created }}
     steps:
       - name: Checkout
         uses: actions/checkout@v6
@@ -24,20 +30,76 @@ jobs:
         with:
           node-version: "20"
 
-      - name: Install Newman 6
-        run: npm install --global newman@6
+      - name: Install Newman 6 and htmlextra reporter
+        run: npm install --global newman@6 newman-reporter-htmlextra@1
+
+      - name: Remove old reports
+        run: rm -f "$HTML_REPORT" "$JSON_REPORT"
 
       - name: Run Newman
+        id: newman
         run: |
           newman run collections/petstore-collection.json \
             --env-var "baseURL=https://petstore.swagger.io/v2" \
-            --reporters cli,json \
-            --reporter-json-export results/newman-results.json
+            --reporters cli,json,htmlextra \
+            --reporter-json-export "$JSON_REPORT" \
+            --reporter-htmlextra-export "$HTML_REPORT" \
+            --reporter-htmlextra-title "Petstore API Regression"
+
+      # Звіт вважається готовим лише якщо крок Newman справді виконувався
+      # (успішно або з падінням assertions) і HTML-файл створено та він не порожній.
+      - name: Check HTML report
+        id: report
+        if: ${{ !cancelled() && (steps.newman.outcome == 'success' || steps.newman.outcome == 'failure') }}
+        run: |
+          if [ -s "$HTML_REPORT" ]; then
+            mkdir -p site
+            cp "$HTML_REPORT" site/index.html
+            echo "created=true" >> "$GITHUB_OUTPUT"
+            echo "HTML report found: $HTML_REPORT"
+          else
+            echo "created=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::HTML report was not created, nothing will be published"
+          fi
+
+      - name: Upload HTML report
+        if: ${{ !cancelled() && steps.report.outputs.created == 'true' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: newman-html-report
+          path: ${{ env.HTML_REPORT }}
+          if-no-files-found: error
+
+      - name: Upload Pages artifact
+        if: ${{ !cancelled() && steps.report.outputs.created == 'true' }}
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
 
       - name: Upload JSON report
-        if: always()
+        if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7
         with:
           name: newman-results
-          path: results/newman-results.json
+          path: ${{ env.JSON_REPORT }}
           if-no-files-found: warn
+
+  deploy:
+    name: Publish report to GitHub Pages
+    needs: newman
+    # Публікуємо навіть якщо assertions впали, але лише коли звіт реально створено.
+    if: ${{ !cancelled() && needs.newman.outputs.report_created == 'true' }}
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v5
