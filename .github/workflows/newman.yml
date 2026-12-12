@@ -6,7 +6,15 @@ on:
     paths:
       - "collections/petstore-collection.json"
       - ".github/workflows/newman.yml"
+  schedule:
+    # Щопонеділка о 07:00 UTC
+    - cron: "0 7 * * 1"
   workflow_dispatch:
+    inputs:
+      jira_gate:
+        description: "Перевірити Jira Gate перед запуском Newman"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -16,8 +24,114 @@ env:
   JSON_REPORT: results/newman-results.json
 
 jobs:
+  jira-gate:
+    name: Jira Gate
+    # Лише для розкладу або ручного запуску з jira_gate: true
+    if: ${{ github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.jira_gate) }}
+    runs-on: ubuntu-latest
+    permissions: {}
+    outputs:
+      ready: ${{ steps.search.outputs.ready }}
+      issues_count: ${{ steps.search.outputs.count }}
+    env:
+      JIRA_BASE_URL: ${{ vars.JIRA_BASE_URL }}
+      JIRA_EMAIL: ${{ secrets.JIRA_EMAIL }}
+      JIRA_API_TOKEN: ${{ secrets.JIRA_API_TOKEN }}
+      JQL: 'project = KAN AND labels = "api-testing" AND status = "Ready for QA"'
+    steps:
+      - name: Check Jira configuration
+        run: |
+          missing=""
+          [ -n "$JIRA_EMAIL" ] || missing="$missing JIRA_EMAIL(secret)"
+          [ -n "$JIRA_API_TOKEN" ] || missing="$missing JIRA_API_TOKEN(secret)"
+          [ -n "$JIRA_BASE_URL" ] || missing="$missing JIRA_BASE_URL(variable)"
+          if [ -n "$missing" ]; then
+            echo "::error::Jira Gate: missing configuration:$missing"
+            {
+              echo "## Jira Gate: FAILED"
+              echo "Missing configuration:$missing"
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          echo "Jira configuration is present."
+
+      - name: Check Jira authentication (/rest/api/3/myself)
+        run: |
+          base="${JIRA_BASE_URL%/}"
+          code=$(curl -sS -o myself.json -w "%{http_code}" \
+            -u "$JIRA_EMAIL:$JIRA_API_TOKEN" \
+            -H "Accept: application/json" \
+            "$base/rest/api/3/myself") || code="000"
+          if [ "$code" != "200" ] || ! jq -e '.accountId' myself.json >/dev/null 2>&1; then
+            echo "::error::Jira Gate: authentication failed (HTTP $code). Check JIRA_EMAIL, JIRA_API_TOKEN and JIRA_BASE_URL."
+            {
+              echo "## Jira Gate: FAILED"
+              echo "Jira authentication failed (HTTP $code). Search was not performed."
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          echo "Jira authentication confirmed for: $(jq -r '.displayName // "unknown user"' myself.json)"
+
+      - name: Search Ready for QA issues (/rest/api/3/search/jql)
+        id: search
+        run: |
+          base="${JIRA_BASE_URL%/}"
+          code=$(curl -sS -G -o search.json -w "%{http_code}" \
+            -u "$JIRA_EMAIL:$JIRA_API_TOKEN" \
+            -H "Accept: application/json" \
+            --data-urlencode "jql=$JQL" \
+            --data-urlencode "fields=summary,status" \
+            --data-urlencode "maxResults=50" \
+            "$base/rest/api/3/search/jql") || code="000"
+          if [ "$code" != "200" ] || ! jq -e '.issues | type == "array"' search.json >/dev/null 2>&1; then
+            echo "::error::Jira Gate: search request failed (HTTP $code). This is an error, not 'no issues found'."
+            {
+              echo "## Jira Gate: FAILED"
+              echo "Jira search failed (HTTP $code)."
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+
+          count=$(jq '.issues | length' search.json)
+          echo "count=$count" >> "$GITHUB_OUTPUT"
+
+          {
+            echo "## Jira Gate"
+            echo ""
+            echo "JQL: \`$JQL\`"
+            echo ""
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          if [ "$count" -gt 0 ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+            {
+              echo "Found issues: **$count**. Newman will run."
+              echo ""
+              echo "| Key | Summary | Link |"
+              echo "|---|---|---|"
+              jq -r --arg base "$base" '.issues[]
+                | "| \(.key) | \(.fields.summary | gsub("\\|"; "\\|")) | \($base)/browse/\(.key) |"' search.json
+              if [ "$(jq -r '.isLast // true' search.json)" = "false" ]; then
+                echo ""
+                echo "_Only the first 50 issues are shown._"
+              fi
+            } >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "No matching issues found. Newman will be skipped." >> "$GITHUB_STEP_SUMMARY"
+          fi
+          echo "Jira Gate: $count matching issue(s)."
+
   newman:
     name: Run Petstore collection
+    needs: jira-gate
+    # push і ручний запуск без gate: завжди; schedule і ручний з gate: лише якщо gate успішний і задачі знайдено
+    if: >-
+      ${{ !cancelled() && (
+        github.event_name == 'push' ||
+        (github.event_name == 'workflow_dispatch' && !inputs.jira_gate) ||
+        (needs.jira-gate.result == 'success' && needs.jira-gate.outputs.ready == 'true')
+      ) }}
     runs-on: ubuntu-latest
     outputs:
       report_created: ${{ steps.report.outputs.created }}
@@ -84,11 +198,11 @@ jobs:
           path: ${{ env.JSON_REPORT }}
           if-no-files-found: warn
 
-  deploy:
+  publish-report:
     name: Publish report to GitHub Pages
     needs: newman
-    # Публікуємо навіть якщо assertions впали, але лише коли звіт реально створено.
-    if: ${{ !cancelled() && needs.newman.outputs.report_created == 'true' }}
+    # Публікуємо навіть якщо assertions впали, але лише коли Newman запускався і звіт реально створено.
+    if: ${{ !cancelled() && needs.newman.result != 'skipped' && needs.newman.outputs.report_created == 'true' }}
     runs-on: ubuntu-latest
     permissions:
       pages: write
